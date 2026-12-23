@@ -59,6 +59,7 @@ jira:
   issue-type: Task
   labels: [security, ai-agent]
   assignee-account-id: 5b10ac8d82e05b22cc7d4ef5
+  # sprint: active              # or a board ID; default: the backlog
   # email: security-bot@example.com
 
 # linear:

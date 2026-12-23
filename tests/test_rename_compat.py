@@ -53,7 +53,7 @@ class OldConfigFileTest(unittest.TestCase):
 
 
 class MatchedValuesTest(unittest.TestCase):
-    """The webhook event and the Jira labels keep their old values until v2."""
+    """The webhook event keeps its old value until v2; the Jira labels don't."""
 
     def test_webhook_event(self):
         cc = load_git_swabbed(self, {"WEBHOOK_URL": "https://hooks.example.test/x"})
@@ -69,7 +69,7 @@ class MatchedValuesTest(unittest.TestCase):
         sent = []
         with mock.patch.object(cc, "post_json", lambda url, payload, headers=None: sent.append(payload) or {"key": "SEC-1"}):
             cc.notify_jira("t", "b", {"findings": [], "pr_url": None})
-        self.assertEqual(sent[0]["fields"]["labels"], ["security", "clap-clinic"])
+        self.assertEqual(sent[0]["fields"]["labels"], ["security", "gitswabbed"])
 
 
 def action_step(name):
@@ -173,8 +173,7 @@ class LeftoverNameTest(unittest.TestCase):
     def test_the_code_names_it_only_in_the_kept_values(self):
         with open(os.path.join(ROOT, "git_swabbed.py")) as f:
             lines = [l.strip() for l in f if re.search(r"clap[-_ ]?clinic", l, re.I)]
-        allowed = ('"labels": csv("JIRA_LABELS", "security,clap-clinic")',
-                   '"event": "clap_clinic.findings"', 'return path.startswith((".git-swabbed/", ".clap-clinic/"))')
+        allowed = ('"event": "clap_clinic.findings"', 'return path.startswith((".git-swabbed/", ".clap-clinic/"))')
         for line in lines:
             with self.subTest(line=line):
                 self.assertTrue(line.startswith(allowed), line)

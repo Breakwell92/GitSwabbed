@@ -83,6 +83,7 @@ CONFIG_LAYOUT = [
     ("jira", "issue-type", "jira-issue-type", True),
     ("jira", "assignee-account-id", "jira-assignee-account-id", True),
     ("jira", "labels", "jira-labels", True),
+    ("jira", "sprint", "jira-sprint", True),
     ("jira", "email", "jira-email", True),
     ("jira", "base-url", "jira-base-url", False),
     ("jira", "api-token", "jira-api-token", False),
@@ -1854,8 +1855,66 @@ def notify_slack(title, body, ctx):
     post_json(url, payload)
 
 
+def jira_active_sprint(get):
+    """Returns the sprint the jira-sprint setting points at, as Jira's
+    {"id", "name", ...}. The setting is "active" (the project's active sprint)
+    or a board ID (that board's active sprint). get takes a path under
+    /rest/agile/1.0/ and returns the parsed reply, or raises RuntimeError.
+    Raises RuntimeError when there isn't exactly one active sprint."""
+    setting = env("JIRA_SPRINT").lower()
+    if re.fullmatch(r"[0-9]+", setting):
+        boards, where = [setting], f"board {setting}"
+    elif setting == "active":
+        key = env("JIRA_PROJECT_KEY")
+        found = get(f"board?projectKeyOrId={urllib.parse.quote(key, safe='')}")
+        # Kanban boards have no sprints, and Jira refuses to list them.
+        boards = [b["id"] for b in found.get("values", []) if b.get("type") != "kanban"]
+        where = f"project {key}"
+    else:
+        raise RuntimeError(f"jira-sprint must be active or a board ID, not '{env('JIRA_SPRINT')}'")
+    sprints = {}
+    for board in boards:
+        try:
+            found = get(f"board/{board}/sprint?state=active")
+        except RuntimeError as e:
+            # A team-managed board with sprints turned off answers 400.
+            if setting == "active" and str(e).startswith("HTTP 400"):
+                continue
+            raise
+        sprints.update({s["id"]: s for s in found.get("values", [])})
+    if not sprints:
+        raise RuntimeError(f"{where} has no active sprint")
+    if len(sprints) > 1:
+        names = ", ".join(s.get("name", str(i)) for i, s in sprints.items())
+        hint = "; set jira-sprint to a board ID" if setting == "active" else ""
+        raise RuntimeError(f"{where} has several active sprints ({names}){hint}")
+    return next(iter(sprints.values()))
+
+
+def jira_add_to_sprint(key, headers):
+    """Moves a new issue into the active sprint. The issue already exists, so
+    a failure is a warning: it stays in the backlog."""
+    agile = f"{env('JIRA_BASE_URL').rstrip('/')}/rest/agile/1.0/"
+
+    def get(path):
+        req = urllib.request.Request(agile + path, headers={"Accept": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:500]}") from None
+
+    try:
+        sprint = jira_active_sprint(get)
+        post_json(f"{agile}sprint/{sprint['id']}/issue", {"issues": [key]}, headers)
+        print(f"  added {key} to {workflow_data(sprint.get('name', sprint['id']))}")
+    except Exception as e:
+        print(f"::warning::{workflow_data(f'Could not add {key} to the active sprint: {e}')}")
+
+
 def notify_jira(title, body, ctx):
     auth = base64.b64encode(f"{env('JIRA_EMAIL')}:{env('JIRA_API_TOKEN')}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth}"}
     fields = {
         "project": {"key": env("JIRA_PROJECT_KEY")},
         "summary": title,
@@ -1863,20 +1922,20 @@ def notify_jira(title, body, ctx):
         # run summary, email and the webhook.
         "description": issue_body(ctx, JIRA_LIMIT),
         "issuetype": {"name": env("JIRA_ISSUE_TYPE", "Task")},
-        # Kept from before the rename until v2: Jira filters and automations
-        # may match on it.
-        "labels": csv("JIRA_LABELS", "security,clap-clinic"),
+        "labels": csv("JIRA_LABELS", "security,gitswabbed"),
     }
     if env("JIRA_ASSIGNEE_ACCOUNT_ID"):
         fields["assignee"] = {"accountId": env("JIRA_ASSIGNEE_ACCOUNT_ID")}
     issue = post_json(
         f"{env('JIRA_BASE_URL').rstrip('/')}/rest/api/2/issue",
         {"fields": fields},
-        {"Authorization": f"Basic {auth}"},
+        headers,
     )
     key = issue.get("key") if isinstance(issue, dict) else None
     print(f"  created {key or issue}")
     if key:
+        if env("JIRA_SPRINT"):
+            jira_add_to_sprint(key, headers)
         return {"channel": "jira", "key": key,
                 "url": f"{env('JIRA_BASE_URL').rstrip('/')}/browse/{key}"}
 

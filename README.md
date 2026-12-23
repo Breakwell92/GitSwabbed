@@ -406,7 +406,7 @@ must always be named).
 | Channel | What arrives | Hand-off hooks for your own automation |
 | --- | --- | --- |
 | **Slack** | A short overview: counts by severity, the fix PR, ticket links, then the AI triage or one line per affected package (up to 10), a link to the run, and the agent prompt (or a pointer to the run summary if it doesn't fit). With `slack-format: brief`, only one line per CVE and the links | `slack-mention` pings a person or a bot |
-| **Jira** | One issue per run: counts, the fix PR, the AI triage, the 5 most urgent advisories, a link to the rest, the agent prompt | `jira-assignee-account-id` (a person or an AI agent account), `jira-labels` |
+| **Jira** | One issue per run: counts, the fix PR, the AI triage, the 5 most urgent advisories, a link to the rest, the agent prompt | `jira-assignee-account-id` (a person or an AI agent account), `jira-labels`, `jira-sprint` |
 | **Linear** | One issue per run, like Jira | `linear-assignee`, `linear-labels`, `linear-state`, `linear-priority` |
 | **GitHub issue** | One issue per run, like Jira | `issue-assignees`, `issue-labels`, `issue-mention` |
 | **Email** | Every finding | none |
@@ -531,7 +531,7 @@ The job fails if anything needed is missing.
 
 | What | How |
 | --- | --- |
-| Jira | Signs in and finds the project |
+| Jira | Signs in and finds the project, and the active sprint if `jira-sprint` is set |
 | Linear | Finds the team, and the project, state, assignee and labels if set |
 | Email | Connects and logs in, then quits with nothing sent |
 | Google Sheets | Reads the sheet's title (share it with the service account as an editor, since writing isn't tested) |
@@ -717,7 +717,8 @@ In the tables, a ✗ under **Config file** means input only.
 | `jira-project-key` | `project-key` | | Project to create the issue in. |
 | `jira-issue-type` | `issue-type` | `Task` | Issue type name. |
 | `jira-assignee-account-id` | `assignee-account-id` | | Atlassian account ID to assign: a person or an AI agent account. |
-| `jira-labels` | `labels` | `security,clap-clinic` | Labels, useful as an automation trigger. The default keeps its pre-rename form until v2. |
+| `jira-labels` | `labels` | `security,gitswabbed` | Labels, useful as an automation trigger. |
+| `jira-sprint` | `sprint` | | `active` adds the issue to the project's active sprint. If the project has several, use a board ID for that board's. Empty leaves it in the backlog. If it can't be added, the run warns and the issue stays in the backlog. |
 
 ### Linear (`linear:`)
 
@@ -976,9 +977,7 @@ working on `@v1`.
   `Breakwell92/GitSwabbed@v1` when you can.
 - The list of reported advisories moves from `.clap-clinic` to
   `.git-swabbed` on the first run, so nothing is reported twice.
-- Two values keep their old form until v2: the webhook `event`
-  (`clap_clinic.findings`) and the default Jira labels
-  (`security,clap-clinic`).
+- The webhook `event` keeps its old form (`clap_clinic.findings`) until v2.
 - The installer won't add a second workflow next to an old
   `.github/workflows/clap-clinic.yml`.
 
@@ -987,6 +986,7 @@ working on `@v1`.
   includes email subjects, Jira summaries, GitHub issue titles, and Slack's
   `title` and `text`.
 - Fix branches are named `git-swabbed/fix-…`.
+- The default Jira labels are `security,gitswabbed`.
 - The old JSON config file (`.github/clap-clinic.json` or
   `.github/git-swabbed.json`) is no longer read: move its settings to
   `.github/git-swabbed.yml`.
