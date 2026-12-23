@@ -278,7 +278,13 @@ inputs:
   jira-labels:
     description: >
       Labels for the Jira issue, comma separated. Useful as an automation
-      trigger. Default security,clap-clinic (kept from before the rename until v2).
+      trigger. Default security,gitswabbed.
+    default: ""
+  jira-sprint:
+    description: >
+      Adds the issue to a sprint: active for the project's active sprint, or a
+      board ID for that board's active sprint, if the project has several.
+      Empty leaves it in the backlog.
     default: ""
   jira-email:
     description: Email of the Jira account that owns the API token.
@@ -622,6 +628,7 @@ runs:
         ISSUE_MENTION: ${{ inputs.issue-mention }}
         JIRA_ASSIGNEE_ACCOUNT_ID: ${{ inputs.jira-assignee-account-id }}
         JIRA_LABELS: ${{ inputs.jira-labels }}
+        JIRA_SPRINT: ${{ inputs.jira-sprint }}
         JIRA_BASE_URL: ${{ inputs.jira-base-url }}
         JIRA_PROJECT_KEY: ${{ inputs.jira-project-key }}
         JIRA_ISSUE_TYPE: ${{ inputs.jira-issue-type }}

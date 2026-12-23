@@ -291,7 +291,19 @@ def live_jira(gs):
     status, body = http_get(f"{base}/rest/api/3/project/{urllib.parse.quote(key)}", headers)
     if status == 404:
         return FAIL, f"signed in, but project {key} was not found or this account can't see it"
-    return http_result(status, body, f"signed in, and project {key} exists", "can't read the project")
+    if not 200 <= status < 300 or not gs.env("JIRA_SPRINT"):
+        return http_result(status, body, f"signed in, and project {key} exists", "can't read the project")
+
+    def get(path):
+        status, body = http_get(f"{base}/rest/agile/1.0/{path}", headers)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"HTTP {status}: {body[:200]}")
+        return json.loads(body)
+    try:
+        sprint = gs.jira_active_sprint(get)
+    except RuntimeError as e:
+        return FAIL, f"signed in, and project {key} exists, but jira-sprint won't work: {e}"
+    return PASS, f"signed in; project {key} exists, and its issues go to {sprint.get('name', sprint['id'])}"
 
 
 def live_linear(gs):
